@@ -1,57 +1,110 @@
-# Homework Proposal: Object-Oriented Task Management System (JIRA-like)
+# Homework Proposal: SQLite "File Database" Integration (Task Management System)
+
+## Prerequisite
+This assignment is an **extension on top of** the previous weeks’ **Task Management System (JIRA-like)**:
+- OOP `Task` + `TaskManager`
+- workflow status transitions (`CREATED` → `IN_PROGRESS` → `IN_REVIEW` → `DONE`)
+- CLI app (`app.py`)
+- custom exceptions + tests (week3/assignment2)
+
+In this assignment you will replace JSON persistence with a **SQLite file database**.
 
 ## Estimated Implementation Time
-4-7 hours
+6-10 hours
 
-## Core Concepts to Implement (OOP Increment)
+## Core Concepts to Implement
+*   **Working with Files and Data (SQLite):** Use Python's built-in `sqlite3` module to create a persistent, file-based relational database.
+*   **Database Integration:** Refactor the task system to replace JSON I/O with SQL operations (CRUD).
+*   **SQL Fundamentals (CRUD):** Implement methods for:
+    *   **C**reate (INSERT)
+    *   **R**ead (SELECT)
+    *   **U**pdate (UPDATE)
+    *   **D**elete (DELETE)
+*   **OOP and Database Mapping:** Clean mapping between `Task` objects and database rows.
+*   **Robust Error Handling:** Handle common database exceptions (`sqlite3.OperationalError`, `sqlite3.IntegrityError`) and reuse your custom exceptions where appropriate.
 
-*   **Object-Oriented Programming (OOP):** Define classes (`Event`, `EventManager`) with attributes and methods.
-*   **Encapsulation/Special Methods:** Use private-like attributes (conventionally with `_`) and implement the `__str__` method for clean output.
-*   **Error Handling:** Use `try...except` blocks for file operations and user input validation.
-*   **File I/O (JSON):** Implement methods to save and load the list of `Event` objects to/from a **JSON file**.
-*   **Advanced Data Structure Integration:** The `EventManager` class will manage the primary event **Queue** and the **Stack** for the undo feature.
+## Project Goal
+Transition the Task Management System from object serialization (JSON) to a true “file database” using SQLite, improving data integrity and enabling reliable persistence and querying.
 
-## Project Description
-You will build a fully object-oriented command-line application that manages **Task objects**. Users can create tasks with an owner and description, then move tasks through a controlled lifecycle from **Created** until **Done**. Data must persist between runs using a JSON file.
+---
 
-### Required Structure
+## Required Structure
 
-1.  **`task_system.py` (Classes and Logic):** This file will contain both core classes.
-    *   **`Task` Class:** Represents a single task (like a JIRA ticket).
-    *   **`TaskManager` Class:** Manages the list of tasks and all application logic (CRUD, workflow, File I/O).
+1.  **`task_system.py` (Existing):** Contains `Task` and `TaskManager` classes.
+2.  **`db_handler.py` (New File):** Dedicated module for:
+    - connecting to SQLite
+    - initializing schema
+    - executing core DB operations
+3.  **`app.py` (Existing):** Main CLI loop that now calls DB-driven methods through `TaskManager`.
+4.  **(Recommended) `custom_exceptions.py` (Existing):** Continue using your custom exceptions.
 
-2.  **`app.py` (Main Script):** Contains the application's entry point, the main menu loop, and error handling for user interaction.
+---
 
-### Functional Requirements (Tasks)
+## Database Schema Requirements
+
+Create a database file named `tasks.db` with a table `tasks`:
+
+- `id INTEGER PRIMARY KEY AUTOINCREMENT`
+- `title TEXT NOT NULL`
+- `description TEXT`
+- `owner TEXT NOT NULL`
+- `status TEXT NOT NULL`
+- `created_at REAL NOT NULL`
+- `updated_at REAL NOT NULL`
+
+Notes:
+- Store timestamps as `REAL` (e.g., `time.time()`).
+- Status should be stored as text (e.g., `"CREATED"`).
+- Enforce `NOT NULL` rules for critical fields.
+
+---
+
+## Functional Requirements (Tasks)
 
 | Task | Module Concept Focus |
 | :--- | :--- |
-| **1. `Task` Class Implementation** | OOP, `__init__`, Encapsulation, `__str__` |
-| | **Description:** Must have attributes for `_id`, `_title`, `_description`, `_owner`, `_status`, `_created_at`, and `_updated_at`. Implement a constructor (`__init__`) that assigns a unique ID and sets timestamps. New tasks must start with status `CREATED`. Implement `__str__` to return a user-friendly string representation. |
-| **2. `TaskManager` Class Setup** | OOP, Data Structure Management |
-| | **Description:** Implement an `__init__` constructor that initializes `self.tasks` (the primary list of `Task` objects). If you implement Undo (optional), also initialize `self.undo_stack`. |
-| **3. File Persistence Methods** | File I/O, Error Handling, JSON |
-| | **Description:** Within `TaskManager`, implement `load_tasks()` and `save_tasks()`. Use the built-in `json` module. `load_tasks()` must handle `FileNotFoundError` (start with an empty list) and `json.JSONDecodeError` (corrupted files). **Note:** You must convert `Task` objects to dictionaries before saving and convert dictionaries back to `Task` objects after loading. |
-| **4. Core Task Operations (CRUD-lite)** | Method Implementation, Input Validation |
-| | **Description:** Implement these methods inside `TaskManager`: |
-| | *   **Create:** `create_task(title: str, owner: str, description: str = "")` creates a new `Task` and appends it to `self.tasks`. |
-| | *   **Read/List:** `list_tasks(filter_status: str = None, filter_owner: str = None, sort_by: str = "id")` prints tasks. Sorting should use a `lambda` and allow sorting by `id`, `owner`, `status`, or `updated_at`. |
-| | *   **Update:** `update_task(task_id: int, title: str = None, owner: str = None, description: str = None)` updates fields and refreshes `_updated_at`. |
-| | *   **Details:** `get_task_by_id(task_id: int)` returns the task (or `None`) to support a “View Task Details” menu option. |
-| **5. Status Change / Workflow Enforcement** | Control Flow, Domain Rules |
-| | **Description:** Implement `change_status(task_id: int, new_status: str)` that updates the task’s status **only if** the transition is allowed by the workflow rules. If not allowed, raise an error or print a message and do nothing. Always update `_updated_at` on successful status change. |
-| **6. Main Application Loop (`app.py`)** | Error Handling, Module Integration |
-| | **Description:** In `app.py`, instantiate `TaskManager` and call `load_tasks()`. Implement a menu for user interaction: Create Task, List Tasks, View Task, Update Task, Change Status, Save, Exit. Use `try...except` to handle invalid IDs, invalid statuses, and invalid transitions without crashing. |
-| **7. (Optional) Undo Last Change** | Stack (LIFO), State Management |
-| | **Description:** Implement an optional undo feature (like “oops”). You may store previous task snapshots or action records in `self.undo_stack`. Provide `undo_last_action()` in `TaskManager` and add a menu option for it. If the stack is empty, show a friendly message. |
+| **1. Database Handler Setup (`db_handler.py`)** | SQLite Connection and Schema |
+| | **Description:** Implement a function `get_db_connection()` that connects to `tasks.db`. On first run, it must call `create_tables()` to create the `tasks` table (schema above). Use safe SQL and commit changes. |
+| **2. Refactor Persistence: Remove JSON Save/Load** | Refactoring |
+| | **Description:** Remove/stop using JSON file persistence. Replace `load_tasks()`/`save_tasks()` usage with DB reads/writes. You may keep the old JSON methods, but the application must use SQLite as the source of truth. |
+| **3. TaskManager Refactor: Load Tasks from DB** | SQL SELECT and Object Mapping |
+| | **Description:** Implement a DB-backed method such as `load_tasks_from_db()` (or refactor `load_tasks()` to use SQLite). It must: |
+| | * connect via `db_handler.py` |
+| | * run `SELECT ... FROM tasks` |
+| | * construct `Task` objects from rows |
+| | * handle `sqlite3.OperationalError` (database locked/corrupted) gracefully |
+| **4. Task Creation: Insert into DB** | SQL INSERT, Auto-ID |
+| | **Description:** Refactor `create_task(...)` so that creating a task also performs an `INSERT` into SQLite. The DB generates the ID automatically; then your code must read the inserted ID (`cursor.lastrowid`) and set it on the `Task` object. |
+| **5. Task Update: Update Row in DB** | SQL UPDATE |
+| | **Description:** Refactor `update_task(...)` to persist edits with an `UPDATE` statement. Update `updated_at` each time. If task ID doesn’t exist, raise `TaskNotFoundError` (or equivalent). |
+| **6. Status Change: Workflow + DB Update** | Domain Rules + SQL UPDATE |
+| | **Description:** Refactor `change_status(...)` so it: |
+| | * validates transition using your existing workflow rules |
+| | * updates `status` and `updated_at` in the database with `UPDATE` |
+| | * raises `InvalidStatusTransitionError` for invalid transitions |
+| **7. Listing/Filtering from DB** | SQL SELECT, Query Parameters |
+| | **Description:** Update listing so it can query from DB (recommended) using optional filters: |
+| | * filter by `owner` |
+| | * filter by `status` |
+| | * sorting (by `id`, `updated_at`, etc.) |
+| | Use SQL parameters (`?`) to avoid SQL injection. |
+| **8. Transaction and Connection Safety (`app.py`)** | Resource Management |
+| | **Description:** Ensure connections/cursors are properly closed. Prefer `with sqlite3.connect(...) as conn:` or a helper that ensures `commit()` and `close()` are handled correctly. The CLI should not lose data if the app exits normally. |
+
+---
 
 ## Suggested Implementation Steps
 
-1.  **Setup:** Create `task_system.py` and `app.py`.
-2.  **`task_system.py` (Task Class):** Define `Task`. Generate unique IDs (e.g., `time.time()` or an incrementing counter loaded from file) and store timestamps.
-3.  **`task_system.py` (Manager Class - Basic):** Define `TaskManager`, implement `create_task`, `get_task_by_id`, and `list_tasks`.
-4.  **Workflow:** Implement and test `change_status` using the allowed transitions table.
-5.  **File I/O:** Implement `save_tasks` and `load_tasks` (object ↔ dict conversion).
-6.  **`app.py` (Loop):** Implement the main loop and menu. Validate user input.
-7.  **(Optional) Undo:** Add `undo_last_action` and integrate it into the menu.
-8.  **Review:** Test: create tasks, edit fields, move through statuses from `CREATED` to `DONE`, save and reload to confirm persistence.
+1.  Create `db_handler.py` with connection + schema creation.
+2.  Implement DB CRUD functions (insert/select/update) and test them quickly with a small script.
+3.  Refactor `TaskManager` methods (`create_task`, `update_task`, `change_status`, list/filter) to use SQLite.
+4.  Update `app.py` to rely on DB-backed methods (no JSON save/load menu).
+5.  Run your existing tests and update/add tests to cover DB behavior (optional but recommended).
+
+---
+
+## Deliverables
+- `db_handler.py`
+- Updated `task_system.py` using SQLite persistence
+- Updated `app.py` using SQLite as storage (`tasks.db` created automatically)
+- `tasks.db` should be created on first run and retain tasks between runs
