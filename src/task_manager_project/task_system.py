@@ -1,189 +1,108 @@
-import json
+import sqlite3
 import time
-from datetime import datetime
+from db_handler import get_db_connection
+from custom_exceptions import (
+    InvalidInputError,
+    TaskNotFoundError,
+    InvalidStatusTransitionError,
+)
 
 
 class Task:
-    def __init__(self, task_id: int, title: str, owner: str, description: str = "",
-                 status: str = "CREATED", created_at: str = None, updated_at: str = None):
-
-        self._id = task_id
-        self._title = title
-        self._description = description
-        self._owner = owner
-        self._status = status
-
-        now = datetime.now().isoformat()
-
-        self._created_at = created_at if created_at else now
-        self._updated_at = updated_at if updated_at else now
-
-    def __str__(self):
-        return (
-            f"[{self._id}] {self._title} | Owner: {self._owner} | "
-            f"Status: {self._status} | Updated: {self._updated_at}"
-        )
-
-    def to_dict(self):
-        return {
-            "id": self._id,
-            "title": self._title,
-            "description": self._description,
-            "owner": self._owner,
-            "status": self._status,
-            "created_at": self._created_at,
-            "updated_at": self._updated_at,
-        }
-
-    @staticmethod
-    def from_dict(data: dict):
-        return Task(
-            task_id=data["id"],
-            title=data["title"],
-            owner=data["owner"],
-            description=data.get("description", ""),
-            status=data.get("status", "CREATED"),
-            created_at=data.get("created_at"),
-            updated_at=data.get("updated_at"),
-        )
+    def __init__(self, task_id, title, description, owner, status, created_at, updated_at):
+        self.id = task_id
+        self.title = title
+        self.description = description
+        self.owner = owner
+        self.status = status
+        self.created_at = created_at
+        self.updated_at = updated_at
 
 
 class TaskManager:
+    VALID_TRANSITIONS = {
+        "CREATED": ["IN_PROGRESS"],
+        "IN_PROGRESS": ["IN_REVIEW"],
+        "IN_REVIEW": ["DONE"],
+        "DONE": []
+    }
 
-    def __init__(self):
-        self.tasks = []
-        self.undo_stack = []
-        self.file_name = "tasks.json"
+    def create_task(self, title: str, owner: str, description=""):
+        if not title or not owner:
+            raise InvalidInputError("Title and owner cannot be empty")
+        now = time.time()
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                           INSERT INTO tasks (title, description, owner, status, created_at, updated_at)
+                           VALUES (?, ?, ?, ?, ?, ?)
+                           """, (title, description, owner, "CREATED", now, now))
+            task_id = cursor.lastrowid
+            return Task(task_id, title, description, owner, "CREATED", now, now)
 
-    def load_tasks(self):
-        try:
-            with open(self.file_name, "r") as f:
-                data = json.load(f)
+    def list_tasks(self, status: str = None, owner: str = None):
+        query = "SELECT * FROM tasks WHERE 1=1"
+        params = []
+        if status:
+            query += " AND status = ?"
+            params.append(status)
+        if owner:
+            query += " AND owner = ?"
+            params.append(owner)
 
-            self.tasks = [Task.from_dict(item) for item in data]
-
-        except FileNotFoundError:
-            print("No saved tasks found. Starting fresh.")
-
-        except json.JSONDecodeError:
-            print("Error reading tasks file. File may be corrupted.")
-
-    def save_tasks(self):
-        try:
-            with open(self.file_name, "w") as f:
-                json.dump([task.to_dict() for task in self.tasks], f, indent=4)
-
-            print("Tasks saved successfully.")
-
-        except Exception as e:
-            print(f"Error saving tasks: {e}")
-
-    def _generate_id(self):
-        if not self.tasks:
-            return 1
-        return max(task._id for task in self.tasks) + 1
-
-    def create_task(self, title: str, owner: str, description: str = ""):
-        task_id = self._generate_id()
-        task = Task(task_id, title, owner, description)
-
-        self.tasks.append(task)
-        self.undo_stack.append(("delete", task))
-
-        print("Task created:", task)
-
-    def list_tasks(self, filter_status=None, filter_owner=None, sort_by="id"):
-
-        filtered = self.tasks
-
-        if filter_status:
-            filtered = [t for t in filtered if t._status == filter_status]
-
-        if filter_owner:
-            filtered = [t for t in filtered if t._owner == filter_owner]
-
-        try:
-            filtered = sorted(
-                filtered,
-                key=lambda t: getattr(t, f"_{sort_by}")
-            )
-        except AttributeError:
-            print("Invalid sort field.")
-
-        for task in filtered:
-            print(task)
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(query, params)
+            return [Task(*row) for row in cursor.fetchall()]
 
     def get_task_by_id(self, task_id: int):
-        for task in self.tasks:
-            if task._id == task_id:
-                return task
-        return None
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM tasks WHERE id = ?", (task_id,))
+            row = cursor.fetchone()
+            if not row:
+                raise TaskNotFoundError(f"Task {task_id} not found")
+            return Task(*row)
 
     def update_task(self, task_id: int, title=None, owner=None, description=None):
-
         task = self.get_task_by_id(task_id)
+        new_title = title if title is not None else task.title
+        new_owner = owner if owner is not None else task.owner
+        new_desc = description if description is not None else task.description
+        updated = time.time()
 
-        if not task:
-            print("Task not found.")
-            return
-
-        previous = task.to_dict()
-
-        if title:
-            task._title = title
-        if owner:
-            task._owner = owner
-        if description:
-            task._description = description
-
-        task._updated_at = datetime.now().isoformat()
-
-        self.undo_stack.append(("update", previous))
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                           UPDATE tasks
+                           SET title       = ?,
+                               owner       = ?,
+                               description = ?,
+                               updated_at  = ?
+                           WHERE id = ?
+                           """, (new_title, new_owner, new_desc, updated, task_id))
+            return self.get_task_by_id(task_id)
 
     def change_status(self, task_id: int, new_status: str):
-
-        allowed_transitions = {
-            "CREATED": ["IN_PROGRESS"],
-            "IN_PROGRESS": ["DONE"],
-            "DONE": []
-        }
-
         task = self.get_task_by_id(task_id)
+        if new_status not in self.VALID_TRANSITIONS.get(task.status, []):
+            raise InvalidStatusTransitionError(f"Cannot transition from {task.status} to {new_status}")
 
-        if not task:
-            print("Task not found.")
-            return
+        updated = time.time()
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                           UPDATE tasks
+                           SET status     = ?,
+                               updated_at = ?
+                           WHERE id = ?
+                           """, (new_status, updated, task_id))
+            conn.commit()
+            return self.get_task_by_id(task_id)
 
-        if new_status not in allowed_transitions.get(task._status, []):
-            print("Invalid status transition.")
-            return
-
-        previous = task.to_dict()
-
-        task._status = new_status
-        task._updated_at = datetime.now().isoformat()
-
-        self.undo_stack.append(("update", previous))
-
-    def undo_last_action(self):
-
-        if not self.undo_stack:
-            print("Nothing to undo.")
-            return
-
-        action, data = self.undo_stack.pop()
-
-        if action == "delete":
-            self.tasks.remove(data)
-            print("Last task creation undone.")
-
-        elif action == "update":
-
-            task = self.get_task_by_id(data["id"])
-
-            if task:
-                restored = Task.from_dict(data)
-                index = self.tasks.index(task)
-                self.tasks[index] = restored
-
-            print("Last update undone.")
+    def delete_task(self, task_id: int):
+        self.get_task_by_id(task_id)
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+            conn.commit()

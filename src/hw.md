@@ -1,57 +1,246 @@
-# Homework Proposal: Object-Oriented Task Management System (JIRA-like)
+# Homework Proposal: Migrate the Task Management App from CLI to REST API (FastAPI)
+
+## Prerequisite
+This assignment is an **extension on top of** the existing Task Management System from previous weeks:
+
+- `Task` + `TaskManager` (OOP)
+- workflow/lifecycle status transitions (`CREATED` → `IN_PROGRESS` → `IN_REVIEW` → `DONE`)
+- SQLite persistence (`tasks.db`)
+- custom exceptions and unit tests (recommended to keep)
+
+In this assignment, you will **remove the CLI** and expose the same functionality through **RESTful endpoints** using **FastAPI**.
 
 ## Estimated Implementation Time
-4-7 hours
+8-14 hours
 
-## Core Concepts to Implement (OOP Increment)
+## Core Concepts to Implement
+- **REST API design:** resources, HTTP methods, status codes, path/query parameters
+- **FastAPI framework basics:** routes, request/response models, validation
+- **Pydantic models:** input schemas vs output schemas
+- **Exception mapping:** convert domain exceptions into proper HTTP errors (`HTTPException`)
+- **SQLite integration:** reuse your existing DB layer
+- **Testing APIs (recommended):** `fastapi.testclient.TestClient` for endpoint tests
+- **OpenAPI docs:** ensure endpoints show correctly in `/docs`
 
-*   **Object-Oriented Programming (OOP):** Define classes (`Event`, `EventManager`) with attributes and methods.
-*   **Encapsulation/Special Methods:** Use private-like attributes (conventionally with `_`) and implement the `__str__` method for clean output.
-*   **Error Handling:** Use `try...except` blocks for file operations and user input validation.
-*   **File I/O (JSON):** Implement methods to save and load the list of `Event` objects to/from a **JSON file**.
-*   **Advanced Data Structure Integration:** The `EventManager` class will manage the primary event **Queue** and the **Stack** for the undo feature.
+---
 
-## Project Description
-You will build a fully object-oriented command-line application that manages **Task objects**. Users can create tasks with an owner and description, then move tasks through a controlled lifecycle from **Created** until **Done**. Data must persist between runs using a JSON file.
+## Project Goal
+Convert your local CLI-based app into a web API that can be used by any client (browser, Postman, frontend app) while keeping:
 
-### Required Structure
+- the **same domain rules** (workflow transitions, validation)
+- the **same persistence** (SQLite file database)
+- a clear separation between **API layer** and **business logic**
 
-1.  **`task_system.py` (Classes and Logic):** This file will contain both core classes.
-    *   **`Task` Class:** Represents a single task (like a JIRA ticket).
-    *   **`TaskManager` Class:** Manages the list of tasks and all application logic (CRUD, workflow, File I/O).
+---
 
-2.  **`app.py` (Main Script):** Contains the application's entry point, the main menu loop, and error handling for user interaction.
+## Target API Functionality (What the REST API must support)
 
-### Functional Requirements (Tasks)
+Minimum endpoints:
 
-| Task | Module Concept Focus |
-| :--- | :--- |
-| **1. `Task` Class Implementation** | OOP, `__init__`, Encapsulation, `__str__` |
-| | **Description:** Must have attributes for `_id`, `_title`, `_description`, `_owner`, `_status`, `_created_at`, and `_updated_at`. Implement a constructor (`__init__`) that assigns a unique ID and sets timestamps. New tasks must start with status `CREATED`. Implement `__str__` to return a user-friendly string representation. |
-| **2. `TaskManager` Class Setup** | OOP, Data Structure Management |
-| | **Description:** Implement an `__init__` constructor that initializes `self.tasks` (the primary list of `Task` objects). If you implement Undo (optional), also initialize `self.undo_stack`. |
-| **3. File Persistence Methods** | File I/O, Error Handling, JSON |
-| | **Description:** Within `TaskManager`, implement `load_tasks()` and `save_tasks()`. Use the built-in `json` module. `load_tasks()` must handle `FileNotFoundError` (start with an empty list) and `json.JSONDecodeError` (corrupted files). **Note:** You must convert `Task` objects to dictionaries before saving and convert dictionaries back to `Task` objects after loading. |
-| **4. Core Task Operations (CRUD-lite)** | Method Implementation, Input Validation |
-| | **Description:** Implement these methods inside `TaskManager`: |
-| | *   **Create:** `create_task(title: str, owner: str, description: str = "")` creates a new `Task` and appends it to `self.tasks`. |
-| | *   **Read/List:** `list_tasks(filter_status: str = None, filter_owner: str = None, sort_by: str = "id")` prints tasks. Sorting should use a `lambda` and allow sorting by `id`, `owner`, `status`, or `updated_at`. |
-| | *   **Update:** `update_task(task_id: int, title: str = None, owner: str = None, description: str = None)` updates fields and refreshes `_updated_at`. |
-| | *   **Details:** `get_task_by_id(task_id: int)` returns the task (or `None`) to support a “View Task Details” menu option. |
-| **5. Status Change / Workflow Enforcement** | Control Flow, Domain Rules |
-| | **Description:** Implement `change_status(task_id: int, new_status: str)` that updates the task’s status **only if** the transition is allowed by the workflow rules. If not allowed, raise an error or print a message and do nothing. Always update `_updated_at` on successful status change. |
-| **6. Main Application Loop (`app.py`)** | Error Handling, Module Integration |
-| | **Description:** In `app.py`, instantiate `TaskManager` and call `load_tasks()`. Implement a menu for user interaction: Create Task, List Tasks, View Task, Update Task, Change Status, Save, Exit. Use `try...except` to handle invalid IDs, invalid statuses, and invalid transitions without crashing. |
-| **7. (Optional) Undo Last Change** | Stack (LIFO), State Management |
-| | **Description:** Implement an optional undo feature (like “oops”). You may store previous task snapshots or action records in `self.undo_stack`. Provide `undo_last_action()` in `TaskManager` and add a menu option for it. If the stack is empty, show a friendly message. |
+1. Create a task
+2. List tasks (with filtering by status and/or owner)
+3. Get task by ID (details)
+4. Update task fields (title/description/owner)
+5. Change task status (enforce lifecycle transitions)
 
-## Suggested Implementation Steps
+Optional endpoints (bonus):
 
-1.  **Setup:** Create `task_system.py` and `app.py`.
-2.  **`task_system.py` (Task Class):** Define `Task`. Generate unique IDs (e.g., `time.time()` or an incrementing counter loaded from file) and store timestamps.
-3.  **`task_system.py` (Manager Class - Basic):** Define `TaskManager`, implement `create_task`, `get_task_by_id`, and `list_tasks`.
-4.  **Workflow:** Implement and test `change_status` using the allowed transitions table.
-5.  **File I/O:** Implement `save_tasks` and `load_tasks` (object ↔ dict conversion).
-6.  **`app.py` (Loop):** Implement the main loop and menu. Validate user input.
-7.  **(Optional) Undo:** Add `undo_last_action` and integrate it into the menu.
-8.  **Review:** Test: create tasks, edit fields, move through statuses from `CREATED` to `DONE`, save and reload to confirm persistence.
+- Delete task
+- List available statuses + allowed transitions (helper endpoint)
+- Health check endpoint (`GET /health`)
+
+---
+
+## Required Structure (Suggested)
+
+You may adapt naming, but keep the layers separated:
+
+1. `task_system.py` (existing)
+   - `Task`, `TaskManager`, workflow rules, DB calls (or calls into db handler/repo)
+
+2. `db_handler.py` (existing)
+   - `get_db_connection()`, schema creation, DB utilities
+
+3. `api.py` (new)
+   - FastAPI app + routes (the REST layer)
+
+4. `schemas.py` (new)
+   - Pydantic models for request/response
+
+5. `main.py` (optional)
+   - starts the server or exposes `app` object cleanly
+
+6. `tests/test_api.py` (recommended)
+   - API tests using FastAPI TestClient
+
+---
+
+## Step-by-Step Migration Requirements (Tasks)
+
+### 1) Setup FastAPI Project Entry Point
+**Goal:** have a running server.
+
+- Add FastAPI + ASGI server dependency (e.g., `uvicorn`).
+- Create `api.py` with:
+  - `app = FastAPI(title="Task Management API")`
+  - a simple `GET /health` that returns `{ "status": "ok" }`
+
+**Acceptance criteria:**
+- Running `uvicorn api:app --reload` starts the server.
+- `GET /health` returns HTTP 200.
+
+---
+
+### 2) Define Pydantic Schemas (Request/Response Models)
+Create models in `schemas.py`:
+
+- `TaskCreateRequest`: `title`, `owner`, `description` (optional)
+- `TaskUpdateRequest`: optional `title`, `owner`, `description`
+- `TaskStatusChangeRequest`: `new_status`
+- `TaskResponse`: includes `id`, `title`, `description`, `owner`, `status`, `created_at`, `updated_at`
+
+**Rules:**
+- Validate non-empty `title` and `owner` at schema level if possible (and/or in TaskManager).
+- Ensure responses are consistent types (timestamps as float or ISO string; choose one and keep consistent).
+
+**Acceptance criteria:**
+- API docs (`/docs`) show correct input/output schemas once endpoints exist.
+
+---
+
+### 3) Add Endpoint: Create Task (POST /tasks)
+Implement:
+
+- `POST /tasks`
+- Request body: `TaskCreateRequest`
+- Response: `TaskResponse`
+- Status code: **201 Created**
+
+**Behavior:**
+- Calls `TaskManager.create_task(...)` (DB-backed).
+- Returns created task.
+
+**Error mapping:**
+- `InvalidInputError` → HTTP 422 (or 400, but 422 is typical with validation).
+
+---
+
+### 4) Add Endpoint: List Tasks (GET /tasks)
+Implement:
+
+- `GET /tasks`
+- Query params (optional): `status`, `owner`, `sort_by`
+- Response: list of `TaskResponse`
+
+**Behavior:**
+- Pull tasks from DB using TaskManager (or repository) with filters.
+- Use query parameters for filtering (RESTful style).
+
+**Acceptance criteria:**
+- `GET /tasks?owner=Ana&status=IN_PROGRESS` returns only matching tasks.
+
+---
+
+### 5) Add Endpoint: Get Task Details (GET /tasks/{task_id})
+Implement:
+
+- `GET /tasks/{task_id}`
+- Response: `TaskResponse`
+
+**Error mapping:**
+- `TaskNotFoundError` → HTTP **404 Not Found**
+
+---
+
+### 6) Add Endpoint: Update Task Fields (PATCH /tasks/{task_id})
+Implement:
+
+- `PATCH /tasks/{task_id}`
+- Request body: `TaskUpdateRequest` (all optional)
+- Response: updated `TaskResponse`
+
+**Rules:**
+- If user sends an empty payload (no fields), return a clear error (400 or 422).
+- Ensure `updated_at` is changed.
+
+---
+
+### 7) Add Endpoint: Change Status (POST /tasks/{task_id}/status)
+Implement:
+
+- `POST /tasks/{task_id}/status`
+- Request body: `TaskStatusChangeRequest`
+- Response: updated `TaskResponse`
+
+**Rules:**
+- Enforce workflow rules from your TaskManager.
+- Update DB accordingly.
+
+**Error mapping:**
+- `InvalidStatusTransitionError` → HTTP **409 Conflict** (or 400; 409 is a good fit)
+- `TaskNotFoundError` → 404
+
+---
+
+### 8) Centralize Exception Handling in FastAPI
+Instead of repeating try/except in every route:
+
+- Add FastAPI exception handlers (`@app.exception_handler(...)`) for your custom exceptions:
+  - `TaskNotFoundError` → 404
+  - `InvalidInputError` → 422/400
+  - `InvalidStatusTransitionError` → 409
+
+**Acceptance criteria:**
+- Routes remain clean and readable.
+- Errors return JSON like:
+  - `{ "detail": "..." }`
+
+---
+
+### 9) Remove / Deprecate CLI
+- The old CLI file can be removed or left for reference, but the assignment must clearly use the REST API as the main interface.
+- Ensure no route relies on `input()` or `print()` for functionality.
+
+---
+
+### 10) API Testing (Recommended)
+Create `tests/test_api.py` using `TestClient`:
+
+Minimum tests:
+- create task returns 201 and has `CREATED` status
+- invalid create (empty title) returns 422/400
+- get unknown task returns 404
+- valid status transitions succeed
+- invalid transition returns 409
+
+**Note on DB for tests:**
+- Prefer a separate test database file (e.g., `tasks_test.db`) or an in-memory approach.
+- Tests should not destroy real data.
+
+---
+
+## Suggested REST Endpoints Summary
+
+- `GET /health`
+- `POST /tasks`
+- `GET /tasks`
+- `GET /tasks/{task_id}`
+- `PATCH /tasks/{task_id}`
+- `POST /tasks/{task_id}/status`
+
+Optional:
+- `DELETE /tasks/{task_id}`
+- `GET /workflow` (returns allowed transitions)
+
+---
+
+## Deliverables
+- A working FastAPI app (routes + schemas)
+- Domain logic reused (TaskManager + workflow rules)
+- SQLite-backed persistence continues to work
+- Updated documentation (short README section: how to run server + how to call endpoints)
+- (Recommended) API tests that pass
+
+## How to Run (example)
+- `uvicorn api:app --reload`
+- Open: `http://127.0.0.1:8000/docs`
